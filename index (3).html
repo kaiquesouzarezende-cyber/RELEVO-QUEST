@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Relevo Quest</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+:root{--bg:#1a1040;--card:#2d1b69;--fg:#fff;--ac:#ffd23f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:12px/1.7 'Press Start 2P',monospace;image-rendering:pixelated;background-image:radial-gradient(#fff 1px,transparent 1px),radial-gradient(#ffd23f 1px,transparent 1px);background-size:60px 60px,90px 90px;background-position:0 0,30px 40px;min-height:100vh}
+#a{max-width:720px;margin:0 auto;padding:20px 14px;text-align:center}
+h1{color:var(--ac);font-size:18px;text-shadow:3px 3px 0 #000;line-height:1.6;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.7}}
+h2{font-size:15px;line-height:1.7}
+button,input,.opt,.code,ol,.list span{border:4px solid #000;box-shadow:4px 4px 0 #000;font:inherit;color:#fff;border-radius:0}
+input{display:block;width:100%;margin:10px 0;padding:12px;background:#fff;color:#000;text-align:center}
+button{display:block;width:100%;margin:12px 0;padding:14px;background:var(--card);cursor:pointer}
+button:active{transform:translate(4px,4px);box-shadow:0 0 0 #000}
+button:disabled{opacity:.4}
+.go{background:#26890c}.alt{background:#1368ce}
+.code{font-size:36px;background:var(--card);padding:16px;margin:12px auto;letter-spacing:8px;display:inline-block;color:var(--ac)}
+.list{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
+.list span{background:var(--card);padding:6px 8px;font-size:10px}
+.g,.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.opt{padding:14px;min-height:70px;display:flex;align-items:center;justify-content:center;font-size:11px;word-break:break-word}
+.big{height:34vh;min-height:110px;font-size:42px;margin:0}
+.bar{height:18px;border:4px solid #000;background:#000;margin:10px 0}
+.bar i{display:block;height:100%;width:100%;background:var(--ac)}
+ol{background:var(--card);padding:12px 12px 12px 36px;text-align:left;margin:12px 0;font-size:11px}
+li b{float:right;color:var(--ac)}
+.ex{background:var(--card);border:4px solid #000;padding:10px;font-size:10px}
+.er{color:#ff6b6b}
+</style></head><body><div id="a"></div>
+<script>
+const Q=[
+["Qual forma de relevo é plana e baixa, onde sedimentos se acumulam?",["Montanha","Planalto","Planície","Depressão"],2,"Planícies são áreas planas e baixas, formadas pelo acúmulo de sedimentos."],
+["Qual relevo é mais alto, com topo plano e onde a erosão predomina?",["Planície","Planalto","Depressão","Delta"],1,"Planaltos são superfícies elevadas, desgastadas pela erosão."],
+["O que é uma montanha?",["Terreno plano e baixo","Elevação alta com encostas inclinadas","Terreno abaixo do nível do mar","Área coberta por água"],1,"Montanhas são grandes elevações com declives acentuados."],
+["Uma depressão é um terreno...",["Mais alto que o entorno","Mais baixo que o entorno","Sempre coberto de gelo","Feito só por vulcões"],1,"Depressões são áreas mais baixas que o terreno ao redor."],
+["Qual é um agente INTERNO do relevo?",["Chuva","Vento","Vulcanismo","Rios"],2,"Vulcões e terremotos vêm de dentro da Terra."],
+["O que causa os terremotos?",["Movimento das placas tectônicas","Chuva forte","Vento","Marés"],0,"O choque e o deslizamento de placas tectônicas causam tremores."],
+["Qual processo desgasta e leva embora partículas das rochas?",["Erosão","Magma","Dobramento","Tectonismo"],0,"A erosão é feita por água, vento e gelo, e é um agente externo."],
+["Qual forma de relevo predomina no Brasil?",["Montanhas altas","Planaltos","Desertos","Geleiras"],1,"O Brasil tem relevo antigo e desgastado, com muitos planaltos."],
+["Qual é a maior planície alagável do Brasil?",["Pantanal","Serra do Mar","Pico da Neblina","Chapada Diamantina"],0,"O Pantanal é uma enorme planície que alaga em parte do ano."],
+["Qual é o ponto mais alto do Brasil?",["Pico da Bandeira","Pico da Neblina","Monte Roraima","Serra do Mar"],1,"O Pico da Neblina, no Amazonas, tem cerca de 2.995 m."],
+["Verdade ou mentira: o relevo nunca muda.",["Verdade","Mentira: ele muda lentamente","Só muda com chuva","Só muda em vulcões"],1,"Placas, vulcões, chuva, vento e pessoas transformam o relevo sempre."],
+["Por que cidades e plantações gostam de áreas planas?",["São mais fáceis de construir e cultivar","São mais frias","Têm mais vulcões","Não têm rios"],0,"Terrenos planos facilitam construir, plantar e usar máquinas."]];
+
+/* ===== Conexão pela internet (MQTT sobre WebSocket) =====
+   Funciona em qualquer rede (Wi-Fi, 4G, 5G). Usa dois servidores públicos ao mesmo tempo;
+   se um estiver bloqueado ou fora do ar, o outro continua funcionando. */
+const BROKERS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
+const PFX='relevoquest-v2/';
+function connectBus(subTopic,onMsg){
+  return new Promise((res,rej)=>{
+    if(typeof mqtt==='undefined')return rej(new Error('lib'));
+    const cls=[];let done=false,ok=0;
+    const api={
+      pub(topic,obj,retain){const s=JSON.stringify(obj);cls.forEach(c=>{if(c.connected)c.publish(topic,s,{qos:1,retain:!!retain})})},
+      clear(topic){cls.forEach(c=>{if(c.connected)c.publish(topic,'',{qos:1,retain:true})})}
+    };
+    const fin=()=>{if(done)return;done=true;ok?res(api):rej(new Error('net'))};
+    BROKERS.forEach(u=>{
+      const c=mqtt.connect(u,{clientId:'rq'+Math.random().toString(16).slice(2,12),clean:true,reconnectPeriod:3000,connectTimeout:8000,keepalive:30});
+      cls.push(c);
+      c.on('connect',()=>{c.subscribe(subTopic,{qos:1});ok++;fin()});
+      c.on('message',(t,p)=>{try{const s=p.toString();if(s)onMsg(JSON.parse(s))}catch(e){}});
+      c.on('error',()=>{});
+    });
+    setTimeout(fin,10000);
+  });
+}
+
+const SH=['▲','◆','●','■'],CO=['#e21b3c','#1368ce','#d89e00','#26890c'],T=20000;
+const $=s=>document.querySelector(s),A=$('#a');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rid=()=>Math.random().toString(36).slice(2,10);
+const canHost=/(^|[?&#])prof/.test(location.search+location.hash);
+let bus=null,host=0,code,name,myId,S={ph:'lobby',q:0,ms:0,p:[]},myAns=null,curQ=-1,end=0,key0='',lastN=0,seq=0;
+let names={},sc={},last={},ans={},q=0,ph='lobby',t0=0,tm;
+myId=rid()+rid();let myMsg=null;
+const cnt=o=>Object.keys(o).length;
+const pl=()=>Object.keys(names).map(p=>[p,names[p],sc[p]||0,last[p]||0]).sort((a,b)=>b[2]-a[2]);
+const rank=n=>'<ol>'+pl().slice(0,n).map(r=>`<li>${esc(r[1])} <b>${r[2]}</b></li>`).join('')+'</ol>';
+
+function home(msg){
+  A.innerHTML='<h1>⛰️ RELEVO QUEST 🌋</h1><p>Quiz dos tipos de relevo</p>'+
+  `<input id="nm" maxlength="12" placeholder="Seu nome"><input id="cd" maxlength="4" inputmode="numeric" placeholder="Código da sala"><button class="go" data-a="join">ENTRAR</button>${canHost?'<button class="alt" data-a="host">CRIAR SALA (PROFESSOR)</button>':''}`+
+  (msg?`<p class="er">${esc(msg)}</p>`:'');
+}
+const act={
+  async host(){
+    code=''+(1000+Math.random()*9000|0);
+    A.innerHTML='<h2>Conectando...</h2>';
+    try{bus=await connectBus(PFX+code+'/up',onUp)}catch(e){return home('Sem conexão com a internet ou servidor bloqueado. Tente de novo.')}
+    bus.clear(PFX+code+'/dn');
+    host=1;setInterval(send,3000);hv();
+  },
+  start(){startQ()},
+  next(){q++;if(q>=Q.length){ph='end';hv();send()}else startQ()},
+  async join(){
+    name=($('#nm').value.trim()||'Jogador').slice(0,12);code=$('#cd').value.trim();
+    if(!/^\d{4}$/.test(code))return home('Digite o código de 4 números.');
+    A.innerHTML='<h2>Entrando...</h2>';
+    try{bus=await connectBus(PFX+code+'/dn',onDn)}catch(e){return home('Sem conexão com a internet ou servidor bloqueado. Tente de novo.')}
+    hello();setInterval(hello,4000);
+  },
+  ans(v){if(myAns!==null||S.ph!=='q')return;myAns=+v;myMsg={t:'ans',id:myId,q:S.q,i:myAns};bus.pub(PFX+code+'/up',myMsg);key0='';pv()}
+};
+/* professor recebe */
+function onUp(m){
+  if(!host||!m||!m.id)return;
+  if(m.t==='hello'){const n=String(m.n||'?').slice(0,12);if(!names[m.id]){names[m.id]=n;sc[m.id]=sc[m.id]||0;if(ph==='lobby')hv();send()}}
+  else if(m.t==='ans'){if(ph!=='q'||m.q!==q||!names[m.id]||ans[m.id])return;ans[m.id]={i:m.i,t:Date.now()-t0};if(cnt(ans)>=cnt(names))reveal()}
+}
+/* aluno recebe */
+function onDn(m){
+  if(host||!m||m.t!=='st'||!(m.n>lastN))return;lastN=m.n;S=m.d;
+  if(S.ph==='q'){if(S.q!==curQ){curQ=S.q;myAns=null}end=Date.now()+S.ms}
+  const k=S.ph+S.q+(myAns===null)+S.p.map(r=>r[2]+r[1]).join();
+  if(k!==key0){key0=k;pv()}
+}
+const hello=()=>{if(bus)bus.pub(PFX+code+'/up',{t:'hello',id:myId,n:name})};
+const send=()=>{if(bus&&host){seq=Math.max(seq+1,Date.now());bus.pub(PFX+code+'/dn',{t:'st',n:seq,d:{ph,q,ms:Math.max(0,end-Date.now()),p:pl(),a:Object.keys(ans)}},true)}};
+function startQ(){ph='q';ans={};t0=Date.now();end=t0+T;clearTimeout(tm);tm=setTimeout(reveal,T);hv();send()}
+function reveal(){
+  if(ph!=='q')return;clearTimeout(tm);ph='r';
+  Object.keys(names).forEach(p=>{const a=ans[p],ok=a&&a.i===Q[q][2];const pts=ok?Math.round(1000-500*Math.min(a.t,T)/T):0;sc[p]+=pts;last[p]=pts});
+  hv();send();
+}
+function hv(){
+  const o=Q[q];
+  if(ph==='lobby')A.innerHTML=`<h1>RELEVO QUEST</h1><p>Entre com o código:</p><div class="code">${code}</div><p>${cnt(names)} jogador(es)</p><div class="list">${Object.values(names).map(n=>`<span>${esc(n)}</span>`).join('')}</div><button class="go" data-a="start" ${cnt(names)?'':'disabled'}>INICIAR</button>`;
+  else if(ph==='q'||ph==='r')A.innerHTML=`<p>Pergunta ${q+1}/${Q.length}</p><h2>${esc(o[0])}</h2>`+(ph==='q'?'<div class="bar"><i id="bar"></i></div><p id="cnt"></p>':'')+`<div class="g">${o[1].map((t,i)=>`<div class="opt" style="background:${CO[i]};${ph==='r'&&i!==o[2]?'opacity:.3':''}">${SH[i]} ${esc(t)}</div>`).join('')}</div>`+(ph==='r'?`<p class="ex">${esc(o[3])}</p>${rank(5)}<button class="go" data-a="next">${q+1<Q.length?'PRÓXIMA':'VER PÓDIO'}</button>`:'');
+  else A.innerHTML='<h2>🏆 PÓDIO 🏆</h2>'+rank(10);
+}
+function pv(){
+  const me=S.p.find(r=>r[0]===myId),o=Q[S.q]||Q[0];
+  if(S.ph==='lobby')A.innerHTML=`<h2>Você entrou!</h2><p>Olhe o telão e aguarde o professor.</p><p>${S.p.length} na sala</p>`;
+  else if(S.ph==='q')A.innerHTML=myAns===null?`<p>Pergunta ${S.q+1}</p><div class="bar"><i id="bar"></i></div><div class="g2">${CO.map((c,i)=>`<button class="big" style="background:${c}" data-a="ans" data-v="${i}">${SH[i]}</button>`).join('')}</div>`:'<h2>Enviado! ✔</h2><p>Aguarde...</p>';
+  else if(S.ph==='r'){const pts=me?me[3]:0;A.innerHTML=(pts>0?`<h2>✅ ACERTOU!</h2><p>+${pts} pontos</p>`:`<h2>❌ ${myAns===null?'SEM RESPOSTA':'ERROU'}</h2><p>Certa: ${esc(o[1][o[2]])}</p>`)+`<p>Total: ${me?me[2]:0}</p>`}
+  else{const i=S.p.findIndex(r=>r[0]===myId);A.innerHTML=`<h2>FIM! 🏆</h2><p>Você ficou em ${i+1}º lugar</p><p>${me?me[2]:0} pontos</p>`}
+}
+A.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)act[b.dataset.a](b.dataset.v)});
+setInterval(()=>{const b=$('#bar');if(b)b.style.width=Math.max(0,(end-Date.now())/T*100)+'%';const c=$('#cnt');if(c)c.textContent=cnt(ans)+'/'+cnt(names)+' responderam'},250);
+setInterval(()=>{if(!host&&bus&&myMsg&&S.ph==='q'&&myMsg.q===S.q&&!(S.a||[]).includes(myId))bus.pub(PFX+code+'/up',myMsg)},2000);
+home();
+</script></body></html>
